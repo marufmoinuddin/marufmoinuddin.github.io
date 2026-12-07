@@ -139,24 +139,22 @@ The workaround is unglamorous: a USB audio adapter passed to the guest, or the m
 
 Four phases, and one asymmetry that matters more than any other detail.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Idle
-    Idle: Idle — i915 owns 00:02.0
-    Detaching: prepare begin — detach hook
-    Failed: start refused, GPU untouched
-    Running: Running — Windows drives HDMI
-    Releasing: release end — reattach hook
-    Stranded: Stranded — GPU left on vfio-pci
-
-    Idle --> Detaching: virsh start igd-test (wired SSH)
-    Detaching --> Failed: hook exits non-zero
-    Failed --> Idle: libvirt aborts the start
-    Detaching --> Running: vfio-pci confirmed, QEMU opens the GPU
-    Running --> Releasing: normal shutdown inside Windows
-    Running --> Stranded: virsh destroy, guest crash, QEMU failure
-    Releasing --> Idle: i915 rebinds
-    Stranded --> Idle: reboot, or reattach by hand
+```
+  [ idle ]
+     │  virsh start igd-test          (wired SSH only)
+     ▼
+  [ detach hook — prepare begin ]     i915 → vfio-pci
+     │
+     ├── bind verified ──► [ running ]  Windows drives the physical HDMI port
+     │                        │
+     │                        ├── normal shutdown ──► [ reattach hook — release end ]
+     │                        │                         vfio-pci → i915, host display back
+     │                        │
+     │                        └── forced stop / crash ─► GPU stranded on vfio-pci
+     │                                                    reboot, or reattach by hand
+     │
+     └── bind failed ──► hook exits non-zero ──► libvirt refuses the start
+                                                  GPU untouched, still on i915
 ```
 
 **Idle.** `i915` owns `00:02.0`, the desktop runs on the iGPU, `igd-test` is shut off.
