@@ -9,6 +9,9 @@ read_time: 19
 source_doc: 27_KYC_DB_Environment_Setup.md
 draft_import: true
 ---
+
+> 🔗 **Related (December 2026).** This post puts HAProxy, PgBouncer and Keepalived in front of Patroni. A variant with **pgpool-II as the only access layer** (pooling, read/write routing and the VIP in one component), with its full manual deployment and measured fault injection, is in [Patroni + etcd + pgpool-II — A Complete Guide](/blog/2026/08/postgresql-ha-patroni-pgpool-complete-guide/) (§6 compares the two layers).
+
 # Setting Up Highly Available PostgreSQL Cluster with Patroni, etcd, HAProxy, and Keepalived
 
 ## Table of Contents

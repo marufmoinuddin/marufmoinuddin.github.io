@@ -9,6 +9,9 @@ read_time: 3
 source_doc: 12_Replica_Lag_Mitigation.md
 draft_import: true
 ---
+
+> 🔗 **Related (December 2026).** For a replica that is lost, corrupt or too far behind, `patronictl reinit` rebuilt a 215 MB replica in 12 s in a tested lab run. See §10 of [the complete Patroni + pgpool-II guide](/blog/2026/08/postgresql-ha-patroni-pgpool-complete-guide/) and the failure history in [the testing journey](/blog/2026/08/ha-postgresql-testing-journey/).
+
 # Documentation: Understanding and Mitigating Replica Lag in Patroni Clusters
 
 ## Overview
