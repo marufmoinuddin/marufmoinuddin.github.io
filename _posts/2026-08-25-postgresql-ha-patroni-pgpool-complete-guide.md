@@ -156,6 +156,10 @@ With 3 nodes you tolerate **exactly one** node failure and still make decisions.
 
 ### The full component diagram
 
+![Overview: clients, pgpool-II, three Patroni + PostgreSQL nodes with etcd, the pgBackRest repository and Ansible](/assets/images/patroni-pgpool-architecture-overview.webp)
+
+*Simplified overview.* pgpool-II actually runs on all three database nodes (watchdog, one VIP), replication flows from the current Patroni leader to both standbys, and Patroni's `on_role_change` callback tells pgpool which node leads. The text diagram below is the detailed version.
+
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                           APPLICATION LAYER                                 │
