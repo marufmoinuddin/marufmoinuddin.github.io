@@ -9,6 +9,9 @@ read_time: 6
 source_doc: pg-docs/pgbackrest.md
 draft_import: true
 ---
+
+> 🔗 **Related (December 2026).** Using pgBackRest under a Patroni cluster, including a full-cluster point-in-time restore, has one trap: Patroni erases the `recovery_target_*` settings that `pgbackrest restore` writes, so the node replays all WAL and ignores your target. Recover with plain `pg_ctl` first, then let Patroni take the data directory. The tested procedure, with timings, is in §10 of [the complete Patroni + pgpool-II guide](/blog/2026/08/postgresql-ha-patroni-pgpool-complete-guide/).
+
 # pgBackRest setup
 
 [pgBackRest](https://pgbackrest.org/) is a backup tool used to perform PostgreSQL database backup, archiving, restoration, and point-in-time recovery. While it can be used for local backups, this procedure shows how to deploy a [pgBackRest server running on a dedicated host](https://pgbackrest.org/user-guide-rhel.html#repo-host) and how to configure PostgreSQL servers to use it for backups and archiving.

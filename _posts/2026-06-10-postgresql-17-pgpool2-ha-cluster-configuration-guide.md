@@ -8,6 +8,8 @@ excerpt: "A comprehensive step-by-step guide to deploying a highly available Pos
 read_time: 20
 ---
 
+> 🔗 **Related (December 2026).** This guide builds the design where **a person promotes a standby** (pgpool-II with watchdog and VIP, no automatic promotion). If you need automatic failover, [Patroni + etcd + pgpool-II](/blog/2026/08/postgresql-ha-patroni-pgpool-complete-guide/) builds a cluster where Patroni alone promotes and pgpool-II is only the pooler and VIP; §5 of that guide compares the two with measured numbers (primary power-off: 26–28 s automatic against 68 s with a simulated operator, and the old primary returning as a second writable primary in this design until it is rebuilt).
+
 # PostgreSQL 17 + Pgpool-II HA Cluster — Configuration Guide
 
 ## Environment

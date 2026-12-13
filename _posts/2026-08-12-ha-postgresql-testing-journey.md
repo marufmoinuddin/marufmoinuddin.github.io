@@ -8,6 +8,8 @@ excerpt: "An honest engineering journey testing Patroni + etcd + pgpool-II again
 read_time: 29
 ---
 
+> 🔄 **Update, December 2026.** This post is the August history: asynchronous replication, `ttl: 30`, and pgpool-II running the failover scripts. Later lab runs changed the design — Patroni alone promotes, pgpool-II is only a pooler and VIP, replication is `synchronous_mode: quorum`, and failover takes about 25–28 s instead of ~40 s. The current design, the corrected configuration and the new measurements are in [the complete guide](/blog/2026/08/postgresql-ha-patroni-pgpool-complete-guide/); the last section of this post says what happened to each open item.
+
 ## Table of Contents
 1. [The Production Reality](#1-the-production-reality)
 2. [Architecture Under Evaluation](#2-architecture-under-evaluation)
@@ -117,9 +119,9 @@ wd_lifecheck_method = heartbeat
 wd_port = 9000
 heartbeat_port = 9694    # MUST differ from wd_port
 wd_priority = 1..3       # per-node, higher = preferred watchdog leader
-wd_quorum_exit = on
+# (August config also had wd_quorum_exit = on; that is not a pgpool-II 4.7 parameter and was removed later)
 delegate_ip = '192.168.122.200'
-if_up_cmd = '/usr/sbin/ip addr add 192.168.122.200/24 dev eth0 label eth0:pgpool'
+if_up_cmd = '/usr/bin/sudo /usr/sbin/ip addr add 192.168.122.200/24 dev eth0 label eth0:pgpool'   # absolute sudo path, see the guide
 ```
 
 ---
@@ -422,7 +424,7 @@ This was the hard case specifically — the new primary was **not** the same nod
 | Area | Status | Evidence / Notes |
 |------|--------|------------------|
 | False-positive promotion (network partition) | **Fixed & verified** | 31s promotion, 140/140 writes survived re-run |
-| Data loss on async promotion | **Validated** | Zero lost commits across all fault scenarios (comm -23) |
+| Data loss on async promotion | **Validated (async, August)** | Zero lost commits across all fault scenarios (comm -23). Replication was asynchronous, so this is empirical, not a guarantee; the December default is quorum sync (see the last section) |
 | Split-brain prevention | **Validated** | 0 events across 3,600+ direct `pg_is_in_recovery()` probes |
 | Crash failover time | **~40s median** | Consistent across 5 clean-kill iterations (virsh destroy) |
 | **DCS (etcd) as write-availability SPOF** | **Open — known limitation** | 2/3 PG nodes healthy, 0 writable primaries; mitigations in design |
@@ -440,11 +442,22 @@ The architecture is meaningfully closer to a credible production candidate than 
 
 ---
 
-## 12. What's Next
+## 12. What's Next — and What Happened Next
 
-1. **Extended soak** — Run the instrumented cluster under production-like load for 2–4 weeks with the event log and Prometheus counters active. The `cluster_health.sh` timer (from `07_Configure_Cluster_Health.yml`) already emits the metrics; needs time.
-2. **etcd topology decision** — Evaluate the three mitigations for the DCS SPOF (witness nodes, decoupled failure domain, 5-node etcd) and pick one for the next validation cycle. The `etcd_group` variable in `variables.yaml.example` supports dedicated witness groups.
-3. ~~**Documentation alignment** — Update all internal runbooks to reflect the *actual* measured numbers (31s partition recovery, 40s crash failover, ~3–4s switchover) instead of aspirational claims.~~ **Done (2026-08-12):** `docs/FAILOVER_TESTING.md` now documents the measured switchover window (not "zero downtime"), and the main `README.md` carries the verified numbers throughout.
+**The August plan:**
+
+1. **Extended soak** — production-like load for 2–4 weeks with the event log and Prometheus counters.
+2. **etcd topology decision** — witness nodes, a decoupled failure domain, or 5-node etcd, to shrink the DCS single point of failure.
+3. ~~**Documentation alignment** — update the runbooks to the measured numbers.~~ **Done (2026-08-12).**
+
+**What happened by December 2026** (details and numbers in [the complete guide](/blog/2026/08/postgresql-ha-patroni-pgpool-complete-guide/), §14):
+
+- **Soak.** A 70-minute soak (a 5-writes/s canary plus 100 tps of TPC-B, steady load, no faults injected during it) ran on PostgreSQL 18 with TLS and quorum sync: 15,499 acknowledged writes, **0 failed, 0 lost, 0 split-brain samples**, longest gap 0.53 s, no memory growth in pgpool. A separate run cut the primary off from its peers for 120 s: 22 s write gap, 0 lost. The multi-week soak is still not done, and longer soaks remain the right bar before calling this finished.
+- **etcd topology.** The default stays 3 etcd members on the database hosts; a dedicated witness group is supported by the playbooks but has not been run. Losing etcd quorum still makes the cluster read-only — safe, but unavailable — and that is documented rather than hidden.
+- **The design changed.** Running the stack again from a clean slate found more than the August round: pgpool's `connect_timeout = 10` is **milliseconds** (it marked a healthy standby down under a little latency); a primary that Patroni restarted in place stayed detached in pgpool; `search_primary_node_timeout = 60` turned that into a 60 s outage; and pgpool's own failover scripts duplicated what Patroni already does. The fix was a rule: **Patroni alone promotes, pgpool-II is only the connection pooler and VIP.** The failover and follow-primary commands are empty, `auto_failback` plus a 5-second reattach timer keep pgpool's view equal to Patroni's, and `on_role_change` still tells pgpool immediately after a switchover.
+- **Replication is now `synchronous_mode: quorum`.** Any one standby confirms each commit. Measured: losing a standby stalls writes for 2.5 s with quorum, 26 s with strict `synchronous_mode: true`; write throughput costs about a third.
+- **Faster failover.** `ttl: 20`, `loop_wait: 5`: a primary power-off costs about 25–28 s of writes (it was 38–43 s), a planned switchover about 3.5 s.
+- **Day-2 procedures were run, not just written.** Rolling restart under load, etcd member replacement, replica rebuild, password and certificate rotation and a full-cluster point-in-time restore, each with a measured result — including one that surprised us: **Patroni erases pgBackRest's recovery target**, so a point-in-time restore has to run under plain `pg_ctl` first.
 
 The journey continues. The goal was never a green checkbox — it was earning the production team's trust with evidence. That trust is built on the bugs we found, not the ones we didn't.
 

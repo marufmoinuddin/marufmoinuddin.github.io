@@ -1,8 +1,74 @@
 [
   {
+    "title": "pgpool-II as a Pooler Only: What Real Lab Runs Changed in a Patroni Cluster",
+    "url": "/blog/2026/12/pgpool-ii-as-a-pooler-only-what-real-lab-runs-changed-in-a-patroni-cluster/",
+    "excerpt": "Two programs deciding who is primary is one too many. After running a Patroni + etcd + pgpool-II cluster from a clean slate, pgpool lost every failover duty and gained a 5-second reattach timer. The 20 bugs that got us there, and what the numbers look like now.",
+    "tags": [
+      "postgresql",
+      "patroni",
+      "pgpool-ii",
+      "high-availability",
+      "failover",
+      "etcd",
+      "lessons-learned"
+    ],
+    "category": "PostgreSQL",
+    "date": "2026-12-13"
+  },
+  {
+    "title": "Point-in-Time Recovery on a Patroni Cluster: Patroni Erases Your Recovery Target",
+    "url": "/blog/2026/12/point-in-time-recovery-on-a-patroni-cluster-patroni-erases-your-recovery-target/",
+    "excerpt": "pgBackRest writes recovery_target_time, you start Patroni, and the node replays everything to the end of the WAL. Two failed restores, the order that works, and a measured full-cluster PITR in under two minutes.",
+    "tags": [
+      "postgresql",
+      "patroni",
+      "pgbackrest",
+      "pitr",
+      "disaster-recovery",
+      "backup",
+      "restore"
+    ],
+    "category": "PostgreSQL",
+    "date": "2026-12-13"
+  },
+  {
+    "title": "Tested Day-2 Runbooks for a Patroni + pgpool-II Cluster: Six Things the Lab Taught Us",
+    "url": "/blog/2026/12/tested-day-2-runbooks-for-a-patroni-pgpool-ii-cluster-six-things-the-lab-taught-us/",
+    "excerpt": "A rolling restart under write load, an etcd member replacement, password and certificate rotation, a rebuilt replica. Each was run on a real three-node cluster with a number attached, and each one had a surprise.",
+    "tags": [
+      "postgresql",
+      "patroni",
+      "etcd",
+      "pgpool-ii",
+      "operations",
+      "runbooks",
+      "maintenance"
+    ],
+    "category": "PostgreSQL",
+    "date": "2026-12-13"
+  },
+  {
+    "title": "Giving the Host's Own GPU to a Windows VM: Intel HD 520 Passthrough with libvirt, VFIO and Two Hook Scripts",
+    "url": "/blog/2026/12/giving-the-host-s-own-gpu-to-a-windows-vm-intel-hd-520-passthrough-with-libvirt-vfio-and-two-hook-scripts/",
+    "excerpt": "An integrated GPU is the host's own screen, so passing it to a VM means giving yours up. The libvirt hook pair that makes the round trip work \u2014 and what still hangs.",
+    "tags": [
+      "igpu-passthrough",
+      "vfio",
+      "libvirt",
+      "qemu",
+      "kvm",
+      "windows",
+      "virtualization",
+      "linux",
+      "homelab"
+    ],
+    "category": "Virtualization",
+    "date": "2026-12-08"
+  },
+  {
     "title": "PostgreSQL High Availability with Patroni + pgpool-II \u2014 A Complete Guide",
     "url": "/blog/2026/08/postgresql-high-availability-with-patroni-pgpool-ii-a-complete-guide/",
-    "excerpt": "A complete, decision-ready guide to a production 3-node PostgreSQL 16 HA cluster \u2014 Patroni owns the data plane, pgpool-II owns the access plane, with 5/5 validated power-loss failovers, zero data loss, and honest caveats.",
+    "excerpt": "A complete guide to a 3-node PostgreSQL HA cluster \u2014 Patroni owns failover, pgpool-II is only the pooler and VIP, replication is quorum-synchronous \u2014 with the full manual deployment, measured fault injection, tested runbooks and honest limits. Updated December 2026.",
     "tags": [
       "postgresql",
       "high-availability",
