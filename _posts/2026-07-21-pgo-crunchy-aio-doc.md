@@ -6,6 +6,10 @@ category: PostgreSQL
 tags: [postgresql, kubernetes, pgo, crunchy-data, patroni, pgbackrest, operator, high-availability, backup, disaster-recovery]
 excerpt: "A comprehensive production operations guide for Crunchy Data's PostgreSQL Operator (PGO) on Kubernetes. Covers deploying PostgresCluster resources, Patroni configuration, pgBackRest backups, PITR, disaster recovery, scaling, monitoring, and day-2 operations."
 read_time: 45
+redirect_from:
+  - /blog/2025/07/postgresql-high-availability-cluster-deployment-guide/
+  - /blog/2025/01/using-s3-for-backups-in-postgres-operator/
+  - /blog/2025/01/understanding-and-mitigating-replica-lag-in-patroni-clusters/
 ---
 
 # Crunchy Data PostgreSQL Operator (PGO) — Production Operations Guide
@@ -867,6 +871,28 @@ kubectl -n db-ns exec -it appdb-instance1-1 -- patronictl reinit appdb-instance1
 - **Symptoms**: `archive_command failed: could not connect to S3 bucket`.
 - **Root causes**: Wrong/expired keys, incorrect endpoint/region, missing IAM permissions (`s3:GetObject`, `s3:PutObject`, `s3:ListBucket`).
 - **Resolution**: Recheck the `configuration[].secret` credentials Secret; validate IAM policy; test connectivity with `aws s3 ls` from a debug pod.
+
+**Minimum IAM policy for the pgBackRest identity** (replace `my-pgbackrest-bucket` with your bucket):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::my-pgbackrest-bucket"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": ["arn:aws:s3:::my-pgbackrest-bucket/*"]
+    }
+  ]
+}
+```
+
+Attach it to the IAM user or role the operator's backup jobs use. If the identity also needs to browse buckets (for example, from a console or CLI listing), add `s3:ListAllMyBuckets` and `s3:GetBucketLocation` on `arn:aws:s3:::*`; for a bucket shared across teams, scope `s3:ListBucket` with an `s3:prefix` condition so each team sees only its own path. For MinIO or another S3-compatible store, set `repo1-s3-uri-style: path` under `spec.backups.pgbackrest.global`.
 
 ### 15.10 Secrets / TLS problems
 
