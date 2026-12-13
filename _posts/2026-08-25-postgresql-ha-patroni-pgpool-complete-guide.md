@@ -11,7 +11,7 @@ read_time: 96
 # PostgreSQL High Availability with Patroni + pgpool-II — A Complete Guide
 
 > **One file. No prior DBA knowledge required.**
-> This guide explains a production PostgreSQL high-availability cluster (the examples use 16; 14–19 are supported, 16 and 18 were run) — what it is, why it exists, how it works, how it was deployed, how it behaves under failure, and what its honest limitations are — for a supervisor who needs to make an informed decision.
+> This guide explains a PostgreSQL high-availability cluster validated in lab runs (the examples use 16; 14–19 are supported, 16 and 18 were run) — what it is, why it exists, how it works, how it was deployed, how it behaves under failure, and what its honest limitations are — for a supervisor who needs to make an informed decision.
 
 > 🔄 **Updated 2026-12-13.** The first version of this guide (August) had pgpool-II run the failover scripts and replication was asynchronous. Lab runs in December replaced that: **Patroni alone promotes, pgpool-II is only a connection pooler and VIP**, `synchronous_mode: quorum` is the default, and pgpool's `connect_timeout` is in milliseconds (the old `10` meant 10 ms). §9 now holds the current manual deployment, §10 the tested day-2 procedures, §14 the evidence from both campaigns. The August measurements are kept and labelled as such.
 
@@ -29,11 +29,11 @@ This document describes a **3-node PostgreSQL high-availability (HA) cluster** (
 
 The single most important mental model is: **Patroni owns the data plane** (which PostgreSQL node is primary, replication, failover, slots, config), and **pgpool-II owns the access plane** (where clients connect, pooling, query routing, Virtual IP). They do not fight over leadership — Patroni is the single source of truth, and pgpool-II follows Patroni's lead.
 
-The architecture has been **stress-tested with real power-loss fault injection**, in two campaigns. The first (August: asynchronous replication, `ttl: 30`) passed **5 of 5** power-loss failovers with **zero lost commits** across ~104,000 confirmed writes and **zero split-brain** across 3,600 node probes; failover took ~40 seconds. The design was then rebuilt around one rule — *Patroni owns failover, pgpool-II is only a pooler* — and re-run in December on PostgreSQL 16 and 18, with TLS and `synchronous_mode: quorum`: a primary power-off costs about **25–28 s** of writes (`ttl: 20`, `loop_wait: 5`), a planned switchover about **3.5 s**, losing a standby **2.5 s**, and a 120 s partition of the primary **22 s** — with **no acknowledged commit lost** in the partition or in a 70-minute steady-load soak, and no split-brain sample. Killed nodes rejoined on their own. §14 says exactly what each run covered.
+The architecture has been **stress-tested with real power-loss fault injection**, in two campaigns. The first (August: asynchronous replication, `ttl: 30`) passed **5 of 5** power-loss failovers with **zero lost commits** across ~104,000 confirmed writes and **zero split-brain** across 3,600 node probes; failover took ~40 seconds. The design was then rebuilt around one rule — *Patroni owns failover, pgpool-II is only a pooler* — and re-run in December on PostgreSQL 16 and 18, with TLS and `synchronous_mode: quorum`: a primary power-off costs about **25–28 s** of writes (`ttl: 20`, `loop_wait: 5`), a planned switchover about **3.5 s**, losing a standby **2.5 s**, and a 120 s partition of the primary **22 s** — with **no acknowledged commit lost** in either of two separate experiments (the 120 s partition, and a 70-minute steady-load soak with no faults injected), and no split-brain sample. Killed nodes rejoined on their own. §14 says exactly what each run covered.
 
 > 📖 **Jargon you'll meet in this summary** (all defined properly in §3 and the Glossary §16): **Patroni** = the cluster manager that decides who is primary; **pgpool-II** = the traffic controller apps connect to; **replication** = copying the database to other nodes; **WAL** = the transaction log; **quorum** = a majority of nodes agreeing; **split-brain** = two nodes both acting as primary; **quorum synchronous replication** = a commit is acknowledged only after at least one standby has it, so a single node loss cannot lose an acknowledged commit.
 
-This is not magic and not perfect: replication is quorum-synchronous by default (any one standby must confirm each commit; with `synchronous_mode: false` it would be asynchronous and no hard guarantee is possible), and etcd is a single point of failure for *write availability* (mitigations are documented). But for a self-contained production cluster, this design delivers automatic, safe, observable failover — with the evidence to prove it.
+This is not magic and not perfect: replication is quorum-synchronous by default (any one standby must confirm each commit; with `synchronous_mode: false` it would be asynchronous and no hard guarantee is possible), and etcd is a single point of failure for *write availability* (mitigations are documented). Within the tested scenarios this design delivered automatic, observable failover with zero acknowledged commits lost (§14 lists exactly what was run); it is lab-validated, not production-certified.
 
 ---
 
@@ -155,6 +155,10 @@ With 3 nodes you tolerate **exactly one** node failure and still make decisions.
 ## 4. Architecture Overview
 
 ### The full component diagram
+
+![Overview: clients, pgpool-II, three Patroni + PostgreSQL nodes with etcd, the pgBackRest repository and Ansible](/assets/images/patroni-pgpool-architecture-overview.webp)
+
+*Simplified overview.* pgpool-II actually runs on all three database nodes (watchdog, one VIP), replication flows from the current Patroni leader to both standbys, and Patroni's `on_role_change` callback tells pgpool which node leads. The text diagram below is the detailed version.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -296,7 +300,7 @@ This single question drives every difference between the two options.
 | Learning curve | Steep | Moderate |
 | Resource overhead | Higher (etcd) | Lower |
 | Write-availability SPOF | etcd quorum | pgpool detection |
-| Best for | Production HA, zero-data-loss | Demos, small/low-risk, manual ops |
+| Best for | Lab-validated HA; zero acknowledged commits lost in the tested scenarios | Demos, small/low-risk, manual ops |
 
 ### Honest pros and cons
 
@@ -343,7 +347,7 @@ Where the second design wins: read throughput on the lab's PostgreSQL 17 (about 
 
 ### Recommendation
 
-- **Choose Patroni + pgpool-II** for anything that matters: production, customer-facing, or where **zero data loss and no split-brain** are requirements. This is exactly what this guide describes and has validated with real fault injection.
+- **Choose Patroni + pgpool-II** for lab-validated deployments where automatic failover and protection against split-brain and lost acknowledged commits matter. This is what this guide describes; in the tested scenarios it lost **zero acknowledged commits** and showed no split-brain samples (§14). Those are measured results, not a guarantee for other environments.
 - **Choose standalone + pgpool-II** only for a quick lab, a read-mostly workload where you accept manual failover, or where the simplicity of "no etcd, no Patroni" outweighs the risk. Treat it as **not HA** in the strict sense — it is "manual failover with a VIP."
 
 > **Bottom line: pgpool-II is a traffic controller, not a consensus engine. Pair it with Patroni when you need real high availability; run it standalone only when you are willing to manage failover by hand.**
@@ -536,7 +540,7 @@ patronictl -c /etc/patroni/patroni.yml switchover pgcluster --master db2 --candi
 patronictl -c /etc/patroni/patroni.yml switchover pgcluster --master db2 --candidate db1 --force
 ```
 
-This is a **graceful** operation (zero data loss), used for planned maintenance or to "return home" after a failover.
+This is a **graceful** operation (no acknowledged commit was lost in the tested switchovers), used for planned maintenance or to "return home" after a failover.
 
 ### How to configure it
 
@@ -2234,7 +2238,7 @@ patronictl -c /etc/patroni/patroni.yml list
 # Show current DCS config (ttl, loop_wait, maximum_lag_on_failover, priorities)
 patronictl -c /etc/patroni/patroni.yml show-config pgcluster
 
-# Planned switchover (move primary) — safe, zero data loss
+# Planned switchover (move primary) — graceful; no acknowledged commit lost in the tested runs
 patronictl -c /etc/patroni/patroni.yml switchover
 
 # Restart a node's PostgreSQL (rolling, Patroni-aware); use --no-wait in scripts
@@ -2601,7 +2605,7 @@ Durability was verified per run by the seed-line method (`comm -23` of confirmed
 
 Beyond the shell harness, the stack was validated with a **realistic customer-facing application** — a zero-cluster-awareness app simulator firing purchase requests at the VIP through every incident (a failover-aware script that "waits for the DB" does not prove production failover; real customers never wait):
 
-- ✅ **Zero data loss** across crash (SIGKILL), graceful, extreme (3 sequential failovers), and keep-down scenarios — 50/50 confirmed, 0 lost, 0 extra, balance exact.
+- ✅ **No acknowledged commit lost** across crash (SIGKILL), graceful, extreme (3 sequential failovers), and keep-down scenarios — 50/50 confirmed, 0 lost, 0 extra, balance exact.
 - ✅ **Money consistency** — balance always equals `seed − (purchases × price)`; no lost charge, no double charge.
 - ✅ **Real failovers observed** — leaders changed (db1 → db2, db2 → db1 → db2 → db3), timeline advanced each time.
 - ✅ **Self-healing** — killed nodes rejoined as replicas and caught up from archive (0 lag after recovery); the watchdog moved the VIP (db1 → db2) when the VIP node died.
@@ -2685,7 +2689,7 @@ The default co-located topology tolerates losing **any single host**. Losing **t
 | **Streaming Replication** | PostgreSQL's native mechanism where the primary continuously sends WAL to connected replicas over replication connections. |
 | **Replication Slot** | A server-side bookmark that stops the primary from discarding WAL a replica still needs. Prevents replication breaks caused by slow/disconnected replicas. |
 | **Failover** | Automatic, unplanned promotion of a replica to primary after the primary fails. |
-| **Switchover** | Manual, planned, graceful handover of primary role — zero data loss. |
+| **Switchover** | Manual, planned, graceful handover of primary role — no acknowledged commit lost in the tested runs. |
 | **Split Brain** | Two nodes both acting as primary and accepting writes, irreconcilably diverging — the worst database failure mode. |
 | **Quorum** | The minimum number of nodes (majority of a consensus group) that must agree for the group to make decisions. |
 | **Leader Lock** | A single etcd key only the current primary can hold; the basis of safe leader election. |
